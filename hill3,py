@@ -1,0 +1,178 @@
+# hill_cipher.py -- Menu-driven Hill cipher (2x2 or 3x3)
+from math import gcd
+
+MOD = 26
+ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+# ---------- number utilities ----------
+def egcd(a,b):
+    if b==0: return (a,1,0)
+    g,x1,y1 = egcd(b, a%b)
+    return (g, y1, x1 - (a//b)*y1)
+
+def modinv(a, m=MOD):
+    g,x,_ = egcd(a % m, m)
+    if g != 1: return None
+    return x % m
+
+# ---------- matrix utilities ----------
+def mat_det(mat):
+    n = len(mat)
+    if n == 2:
+        return (mat[0][0]*mat[1][1] - mat[0][1]*mat[1][0]) % MOD
+    if n == 3:
+        a=mat
+        det = (a[0][0]*(a[1][1]*a[2][2]-a[1][2]*a[2][1])
+               -a[0][1]*(a[1][0]*a[2][2]-a[1][2]*a[2][0])
+               +a[0][2]*(a[1][0]*a[2][1]-a[1][1]*a[2][0]))
+        return det % MOD
+    raise ValueError("Only 2x2 and 3x3 supported")
+
+def mat_mul(A, B):
+    # matrix multiplication A (n x n) with B (n x m)
+    n = len(A); m = len(B[0])
+    res = [[0]*m for _ in range(n)]
+    for i in range(n):
+        for j in range(m):
+            s = 0
+            for k in range(len(B)):
+                s += A[i][k]*B[k][j]
+            res[i][j] = s % MOD
+    return res
+
+def mat_vec_mul(A, v):
+    n = len(A)
+    return [sum(A[i][j]*v[j] for j in range(n)) % MOD for i in range(n)]
+
+def mat_adj(mat):
+    n = len(mat)
+    if n == 2:
+        a,b = mat[0]; c,d = mat[1]
+        return [[d, -b], [-c, a]]
+    if n == 3:
+        a = mat
+        adj = [[0]*3 for _ in range(3)]
+        for i in range(3):
+            for j in range(3):
+                # minor of a[j][i] (note transpose)
+                sub = []
+                for r in range(3):
+                    if r==i: continue
+                    row = []
+                    for c in range(3):
+                        if c==j: continue
+                        row.append(a[r][c])
+                    sub.append(row)
+                # determinant of 2x2 sub
+                det = sub[0][0]*sub[1][1] - sub[0][1]*sub[1][0]
+                sign = -1 if ((i+j)%2) else 1
+                adj[j][i] = (sign * det)  # transpose here by assigning to [j][i]
+        return adj
+    raise ValueError("Only 2x2 and 3x3 supported")
+
+def mat_inv_mod(mat):
+    n = len(mat)
+    det = mat_det(mat)
+    inv_det = modinv(det, MOD)
+    if inv_det is None:
+        return None
+    adj = mat_adj(mat)
+    # multiply adj by inv_det and reduce mod
+    inv = [[(adj[i][j]*inv_det) % MOD for j in range(n)] for i in range(n)]
+    return inv
+
+# ---------- text utilities ----------
+def clean_text(s):
+    return "".join(ch for ch in s.upper() if ch.isalpha())
+
+def pad_text(s, n):
+    if len(s) % n != 0:
+        s += "X" * (n - len(s)%n)
+    return s
+
+def chunks(s, n):
+    return [s[i:i+n] for i in range(0, len(s), n)]
+
+def text_to_vector(block):
+    return [ord(ch)-65 for ch in block]
+
+def vector_to_text(vec):
+    return "".join(ALPHA[x%MOD] for x in vec)
+
+# ---------- cipher operations ----------
+def encrypt(plaintext, key):
+    n = len(key)
+    s = pad_text(clean_text(plaintext), n)
+    out = []
+    for block in chunks(s, n):
+        v = text_to_vector(block)
+        c = mat_vec_mul(key, v)
+        out.append(vector_to_text(c))
+    return "".join(out)
+
+def decrypt(ciphertext, key):
+    n = len(key)
+    s = clean_text(ciphertext)
+    inv = mat_inv_mod(key)
+    if inv is None:
+        return None
+    out = []
+    for block in chunks(pad_text(s, n), n):
+        v = text_to_vector(block)
+        p = mat_vec_mul(inv, v)
+        out.append(vector_to_text(p))
+    return "".join(out)
+
+# ---------- user I/O ----------
+def input_key():
+    while True:
+        raw = input("Enter key size (2 or 3) then matrix rows (space-separated). Example for 2x2: '2 3 3 2' or for 3x3: '3 6 24 1 13 16 10 20 17' \n> ").strip().split()
+        if not raw: continue
+        try:
+            n = int(raw[0])
+            if n not in (2,3):
+                print("Only 2 or 3 supported.")
+                continue
+            nums = list(map(int, raw[1:]))
+            if len(nums) != n*n:
+                print(f"Need {n*n} numbers after size. You gave {len(nums)}.")
+                continue
+            mat = [nums[i*n:(i+1)*n] for i in range(n)]
+            det = mat_det(mat)
+            if gcd(det, MOD) != 1:
+                print(f"Matrix determinant {det} is not invertible mod 26. Choose another key.")
+                continue
+            return mat
+        except Exception as e:
+            print("Invalid input. Try again.")
+
+def menu():
+    print("=== Hill Cipher (2x2 & 3x3) ===")
+    key = [[3,3],[2,5]]  # default invertible 2x2 key (classic example)
+    print("Default key (2x2):", key)
+    while True:
+        print("\n1. Set key\n2. Encrypt\n3. Decrypt\n4. Exit")
+        ch = input("Choice: ").strip()
+        if ch == "1":
+            key = input_key()
+            print("Key set.")
+        elif ch == "2":
+            pt = input("Plaintext: ")
+            ct = encrypt(pt, key)
+            print("Ciphertext:", ct)
+        elif ch == "3":
+            ct = input("Ciphertext: ")
+            pt = decrypt(ct, key)
+            if pt is None:
+                print("Key matrix not invertible mod 26, cannot decrypt.")
+            else:
+                print("Plaintext (raw):", pt)
+                print("Note: padding X may be present; remove if needed.")
+        elif ch == "4":
+            print("Exiting.")
+            break
+        else:
+            print("Invalid choice.")
+
+if __name__ == "__main__":
+    menu()

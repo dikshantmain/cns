@@ -1,0 +1,40 @@
+sudo iptables -L -n -v
+sudo iptables -A INPUT -s 192.168.1.0/24 -j DROP
+sudo iptables -A INPUT -p tcp --dport 22 -j DROP
+sudo iptables -L -n -v
+
+
+fluch =sudo iptables -F
+
+
+add = sudo iptables -A INPUT -s 192.168.1.0/24 -j DROP
+del = sudo iptables -D INPUT -s 192.168.1.0/24 -j DROP
+
+
+
+
+
+
+# Show existing rules
+sudo iptables -L -n -v
+
+# Test Class C network BEFORE blocking
+ping -c 2 192.168.1.10
+
+# Block Class C
+sudo iptables -A INPUT -s 192.168.1.0/24 -j DROP
+
+# Test Class C AFTER blocking
+ping -c 2 192.168.1.10
+
+# Test SSH BEFORE blocking
+nc -vz localhost 22
+
+# Block SSH
+sudo iptables -A INPUT -p tcp --dport 22 -j DROP
+
+# Test SSH AFTER blocking
+nc -vz localhost 22
+
+# Final rule list
+sudo iptables -L -n -v
